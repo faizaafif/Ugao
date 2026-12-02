@@ -1206,9 +1206,9 @@ def page_about():
 
 
 # --------------------------------------------------------------------------- chat assistant
-# A floating "Ask Ugao" button on every page opens one app-wide conversation (Llama 3.1 8B via
-# Ollama). It answers farming questions only, replies in the app's language, and on a result page
-# it also knows that result.
+# A floating "Ask Ugao" button on every page opens one app-wide conversation (Google Gemini when
+# GEMINI_API_KEY is set, otherwise or as a fallback Llama 3.1 8B via Ollama). It answers farming and
+# app questions only, replies in the app's language, and knows what the current page shows.
 @st.cache_data(ttl=30, show_spinner=False)
 def chat_status():
     return backend_chat.status()
@@ -1288,11 +1288,14 @@ def render_chat_widget():
         st.caption(T("chat.hint"))
         if question:
             try:
+                # the page and what it shows (a Learn page's disease) tell the assistant what the farmer sees
+                where = {"page": current_page(),
+                         "page_detail": st.query_params.get("d") if current_page() == "learn" else None}
                 if guest:
                     answer = backend_chat.ask_stream(None, None, question, lang(), guest_history=messages,
-                                                     context_record=ctx_rec)
+                                                     context_record=ctx_rec, **where)
                 else:
-                    answer = backend_chat.ask_stream(uid(), None, question, lang(), context_id=ctx)
+                    answer = backend_chat.ask_stream(uid(), None, question, lang(), context_id=ctx, **where)
             except detection.InvalidInput as e:
                 live.error(str(e))
                 return

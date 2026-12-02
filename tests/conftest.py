@@ -12,6 +12,8 @@ if ROOT not in sys.path:
 # must be set before backend modules are imported
 os.environ["UGAO_DATA_DIR"] = tempfile.mkdtemp(prefix="ugao_test_")
 os.environ["OPENWEATHER_API_KEY"] = ""      # no real weather calls in tests
+os.environ["GEMINI_API_KEY"] = ""           # no real Gemini calls in tests (the local-model fakes are used)
+os.environ["CHAT_PROVIDER"] = "auto"
 
 
 @pytest.fixture(autouse=True)

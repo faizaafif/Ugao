@@ -107,7 +107,7 @@ def test_prompt_contains_rules_result_and_disease_information():
     msgs = build_messages("What should I spray?", "en", RECORD)
     system = msgs[0]["content"]
     assert msgs[0]["role"] == "system" and msgs[-1] == {"role": "user", "content": "What should I spray?"}
-    assert "Never invent pesticide doses" in system and "Reply ONLY in English" in system
+    assert "Never give pesticide or fungicide doses" in system and "Reply ONLY in English" in system
     assert "Late Blight" in system and "93% confidence" in system and "High" in system
     assert "Phytophthora infestans" in system and "93% humidity" in system
 
@@ -131,8 +131,8 @@ def test_prompt_flags_unclear_result_and_keeps_recent_history_only():
 def test_general_question_without_detection():
     system = build_messages("When should I sow maize?", "en")[0]["content"]
     assert "DETECTION RESULT" not in system and "Detect page" in system
-    assert "already been checked and IS a farming question" in system and "Never make up names" in system
-    assert "Never invent pesticide doses" in system                       # safety rule always applies
+    assert "already been checked and IS allowed" in system and "Never make up names" in system
+    assert "Never give pesticide or fungicide doses" in system             # safety rule always applies
 
 
 # ------------------------------------------------------------------ Ollama client

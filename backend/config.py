@@ -1,9 +1,12 @@
-"""Settings. Everything is local and free: an SQLite file and a media folder under data/.
+"""Settings. Data stays local: an SQLite file and a media folder under data/.
 
 Environment variables (all optional):
     UGAO_DATA_DIR         where ugao.db and media/ live (default: <project>/data)
     OPENWEATHER_API_KEY   OpenWeatherMap key (otherwise read from .streamlit/secrets.toml)
     FARM_LOCATION         default weather location (otherwise secrets.toml, else "Pune, IN")
+    GEMINI_API_KEY        Google Gemini key for the chat (otherwise the local Ollama model is used)
+    GEMINI_MODEL          Gemini model (default gemini-3.5-flash-lite)
+    CHAT_PROVIDER         auto (Gemini if a key is set, else Ollama) | gemini | ollama
 """
 import os
 import tomllib
@@ -45,6 +48,11 @@ def setting(name, default=None):
 
 def openweather_key():
     key = (setting("OPENWEATHER_API_KEY") or "").strip()
+    return None if not key or key.startswith("paste-") else key
+
+
+def gemini_key():
+    key = (setting("GEMINI_API_KEY") or "").strip()
     return None if not key or key.startswith("paste-") else key
 
 

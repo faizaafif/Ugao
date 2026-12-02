@@ -6,7 +6,7 @@ Ugao checks a photo of an Apple, Corn, Potato or Tomato leaf and shows:
 - how much of the leaf is affected;
 - a weather-based risk score.
 
-It also has a farming chatbot that answers in English, Hindi or Marathi. Everything is free and runs locally: PyTorch (EfficientNet-B4), Streamlit, SQLite, Ollama (Llama 3.1 8B) and OpenWeatherMap.
+It also has a farming chatbot that answers in English, Hindi or Marathi. It uses Google Gemini when a key is set, and falls back to a local Llama 3.1 8B model (Ollama). The rest runs locally: PyTorch (EfficientNet-B4), Streamlit and SQLite, plus OpenWeatherMap for the weather.
 
 | Test | Accuracy |
 |---|---|
@@ -27,7 +27,7 @@ python -m venv .venv313
 
 **Optional:**
 - **Weather:** put `OPENWEATHER_API_KEY` in `.streamlit/secrets.toml`. That file is git-ignored.
-- **Chatbot:** install Ollama, then run `ollama pull llama3.1:8b`.
+- **Chatbot:** put `GEMINI_API_KEY` in `.streamlit/secrets.toml` (optional: `GEMINI_MODEL`, default `gemini-3.5-flash-lite`). For offline use or as a fallback, install Ollama and run `ollama pull llama3.1:8b`. `CHAT_PROVIDER = "ollama"` forces the local model. With Gemini, questions and the result on screen are sent to Google; the farmer's name and email are not.
 - **Better severity on field photos:** install MobileSAM and put its weights in `outputs/sam/mobile_sam.pt` (commands in `requirements.txt`). Without it the app uses a simpler colour-based leaf outline.
 
 ## Licence
