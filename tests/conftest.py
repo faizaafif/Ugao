@@ -23,6 +23,13 @@ def fake_model_and_no_weather(monkeypatch):
     monkeypatch.setattr(detection, "get_weather_service", lambda: None)
 
 
+@pytest.fixture(autouse=True)
+def no_real_translator(monkeypatch):
+    """The real translation model (2.5 GB) is never loaded in tests; tests that need translation use a fake."""
+    from services import translate
+    monkeypatch.setattr(translate, "available", lambda: False)
+
+
 @pytest.fixture
 def weather(monkeypatch):
     from backend import detection

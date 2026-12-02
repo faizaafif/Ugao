@@ -350,3 +350,125 @@ def test_users_cannot_see_each_others_chat(user, monkeypatch):
     assert status_of(ask, other, "x", detection_id=det["id"]) == 404
     backend_chat.clear(other["id"])
     assert db.list_chat_messages(user["id"])                                # untouched by the other user
+
+
+# ------------------------------------------------------------------ repetition control
+def test_generation_settings_limit_repetition_and_length(user, monkeypatch):
+    from services import chat as svc
+    fake = FakeOllama(answer="Keep the leaves dry.")
+    use_ollama(monkeypatch, fake)
+    ask(user, "How do I stop blight?", language="en")
+    opts = fake.last_payload["options"]
+    assert opts["repeat_penalty"] > 1 and opts["num_predict"] == svc.MAX_ANSWER_TOKENS
+    assert opts["num_ctx"] == svc.CONTEXT
+    ask(user, "पाणी किती द्यावे?", language="mr")          # answered directly in Marathi: longer context
+    assert fake.last_payload["options"]["num_ctx"] == svc.LONG_CONTEXT
+
+
+def test_repetition_cut_finds_the_third_copy_of_a_sentence():
+    from services.chat import repetition_cut
+    loop = "Spray the field in the morning. " * 5
+    cut = repetition_cut(loop)
+    assert loop[:cut].count("Spray the field") == 2
+    assert repetition_cut("- Yes.\n- Yes.\n- Yes.\n") is None                    # short lines may repeat
+    assert repetition_cut("Remove leaves. Keep dry. Rotate crops.") is None
+
+
+def test_a_looping_answer_is_stopped(user, monkeypatch):
+    sentence = "पाने कोरडी ठेवा आणि रोगट पाने काढून टाका. "
+    use_ollama(monkeypatch, FakeOllama(answer="पहिली गोष्ट. " + sentence * 6))
+    for text in (stream(user, "काय करू?", language="mr"), ask(user, "पुढे काय?", language="mr")["content"]):
+        assert text.count("पाने कोरडी ठेवा") == 2
+
+
+# ------------------------------------------------------------------ ready-made answers (Marathi)
+def test_marathi_treatment_question_uses_the_checked_text(user, monkeypatch):
+    fake = FakeOllama()
+    use_ollama(monkeypatch, fake)
+    det = detect(user)                                                    # Tomato late blight (fake model)
+    t = disease_text("Tomato___Late_blight", "mr")
+    for fn in (ask, stream):
+        out = fn(user, "यावर उपचार काय करावे?", language="mr", detection_id=det["id"])
+        text = out["content"] if isinstance(out, dict) else out
+        assert all(x in text for x in t["treatment"]) and t["prevention"][0] not in text
+    assert fake.last_payload is None and fake.topic_checks == []          # no model call at all
+    body = ask(user, "हा रोग पसरू नये म्हणून काय करावे?", language="mr", detection_id=det["id"])
+    assert body["source"] == "info" and all(x in body["content"] for x in t["prevention"])
+
+
+def test_ready_made_answers_only_when_they_fit():
+    from services.chat import info_intent
+    assert info_intent("उपचार काय?", "mr", RECORD) == ("treatment",)
+    assert info_intent("उपचार काय?", "mr", RECORD | {"unclear": True}) == ()     # unclear result: let the model say so
+    assert info_intent("उपचार काय?", "mr", None) == ()                           # no result on screen
+    assert info_intent("What should I do?", "en", RECORD) == ()                  # English is answered by the model
+    assert info_intent("उपचार " + "अ" * 200, "mr", RECORD) == ()                  # long, specific question
+    assert info_intent("कांद्याची लागवड कधी करावी?", "mr", RECORD) == ()
+
+
+# ------------------------------------------------------------------ translate - answer - translate (Marathi)
+@pytest.fixture
+def fake_translator(monkeypatch):
+    from services import translate
+    calls = []
+
+    def fake(text, src, tgt):
+        calls.append((text, src, tgt))
+        return f"<{tgt}>{text}" if text.strip() else text
+    monkeypatch.setattr(translate, "available", lambda: True)
+    monkeypatch.setattr(translate, "translate", fake)
+    monkeypatch.setattr(translate, "translate_line", fake)
+    return calls
+
+
+def test_marathi_question_is_answered_in_english_and_translated_back(user, monkeypatch, fake_translator):
+    fake = FakeOllama(answer="Remove infected leaves.\n- Keep the field dry.")
+    use_ollama(monkeypatch, fake)
+    for fn in (ask, stream):
+        out = fn(user, "पाऊस जास्त आहे, काय होईल?", language="mr")
+        text = out["content"] if isinstance(out, dict) else out
+        assert text == "<mr>Remove infected leaves.\n<mr>- Keep the field dry."
+    msgs = fake.last_payload["messages"]
+    assert msgs[-1]["content"].startswith("<en>") and "Reply ONLY in English" in msgs[0]["content"]
+    assert "<en>पाऊस" in fake.topic_checks[-1]["messages"][-1]["content"]      # topic check sees English
+    assert fake.last_payload["options"]["num_ctx"] == 4096                      # English prompt: normal context
+
+
+def test_hindi_is_still_answered_directly(user, monkeypatch, fake_translator):
+    fake = FakeOllama(answer="पत्तियाँ सूखी रखें।")
+    use_ollama(monkeypatch, fake)
+    assert ask(user, "बारिश में क्या करें?", language="hi")["content"] == "पत्तियाँ सूखी रखें।"
+    assert fake_translator == []
+
+
+def test_translator_failure_falls_back_to_answering_in_marathi(user, monkeypatch):
+    from services import translate
+
+    def broken(*a):
+        raise translate.TranslatorUnavailable("not downloaded")
+    monkeypatch.setattr(translate, "available", lambda: True)
+    monkeypatch.setattr(translate, "translate", broken)
+    fake = FakeOllama(answer="पाने कोरडी ठेवा.")
+    use_ollama(monkeypatch, fake)
+    assert ask(user, "पाऊस जास्त आहे, काय होईल?", language="mr")["content"] == "पाने कोरडी ठेवा."
+    assert "Reply ONLY in Marathi" in fake.last_payload["messages"][0]["content"]
+
+
+def test_translate_line_keeps_markdown(monkeypatch):
+    from services import translate
+    monkeypatch.setattr(translate, "_translate_chunk", lambda text, src, tgt: f"[{text}]")
+    assert translate.translate_line("- Remove leaves.", "en", "mr") == "- [Remove leaves.]"
+    assert translate.translate_line("**Treatment**", "en", "mr") == "**[Treatment]**"
+    assert translate.translate_line("2. Spray **only** as per label.", "en", "mr") == "2. [Spray only as per label.]"
+    assert translate.translate_line("   ", "en", "mr") == "   " and translate.translate_line("---", "en", "mr") == "---"
+    assert translate.translate("a\n\nb", "en", "en") == "a\n\nb"
+
+
+def test_farming_glossary_fixes_terms_the_translator_gets_wrong():
+    from services.translate import apply_glossary
+    assert apply_glossary("कांद्याची लागवड कधी करावी?", "mr", "en") == "onion ची planting कधी करावी?"
+    assert apply_glossary("शेणखत किती टाकावे?", "mr", "en") == "cow dung manure किती टाकावे?"
+    assert "late blight" in apply_glossary("टोमॅटोवर उशिरा येणारा करपा आला", "mr", "en")      # longest term first
+    assert apply_glossary("Late blight needs a Fungicide.", "en", "mr") == "उशिरा येणारा करपा needs a बुरशीनाशक."
+    assert apply_glossary("Blighted? Apply a fungicidal wash.", "en", "mr") == "Blighted? Apply a fungicidal wash."
+    assert apply_glossary("Water the plants.", "en", "hi") == "Water the plants."          # no Hindi glossary

@@ -26,5 +26,10 @@ streamlit>=1.67
 # Weather and chat (HTTP calls to OpenWeatherMap and the local Ollama server); SQLite is built into Python
 requests>=2.31
 
+# Marathi chat translation (optional; without it the model answers in Marathi directly).
+# NLLB-200 distilled 600M, about 2.5 GB, downloads from Hugging Face on first use.
+transformers>=4.44,<5
+sentencepiece>=0.2
+
 # Tests
 pytest>=8.0

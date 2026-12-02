@@ -1257,7 +1257,7 @@ def render_chat_widget():
 
         status = chat_status()
         if status["available"]:
-            backend_chat.warm_up_in_background()   # load the model now, before the first question
+            backend_chat.warm_up_in_background(language=lang())   # load the model now, before the first question
         else:
             st.caption(f'{T("chat.offline")}  \n_{status["reason"]}_')
 

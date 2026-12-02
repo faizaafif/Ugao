@@ -2,15 +2,30 @@
 
 Each question first goes through a quick topic check (farming or not). Off-topic questions get a
 fixed, translated refusal; farming questions are answered by the model, with the detection on
-screen as context. Questions and answers are stored in the chat_messages table."""
+screen as context. Questions and answers are stored in the chat_messages table.
+
+How a question is answered (`mode`):
+  info       a short question about treating, preventing or identifying the disease on screen, in a
+             language of services.chat.INFO_LANGS (Marathi): answered from the checked, pre-translated
+             disease information, with no model call.
+  translate  a language in TRANSLATE_LANGS (Marathi), when the translator is installed: question
+             translated to English, the model answers in English, the answer is translated back
+             line by line (services/translate.py).
+  direct     everything else: the model answers in the farmer's language."""
 import threading
 import time
 
 from backend import config, db
 from backend.detection import InvalidInput
 from plant_info_i18n import LANGUAGES
+from services import translate
 from services.chat import (DEFAULT_MODEL, DEFAULT_URL, MAX_HISTORY, MAX_QUESTION_CHARS, REFUSALS, ChatUnavailable,
-                           OllamaChat, build_messages, build_topic_messages, fallback_answer, is_greeting)
+                           OllamaChat, build_messages, build_topic_messages, fallback_answer, info_answer,
+                           info_intent, is_greeting)
+from services.translate import TranslatorUnavailable
+
+TRANSLATE_LANGS = ("mr",)     # languages the model does not officially support (Llama 3.1: Hindi yes, Marathi no)
+TRANSLATED_HISTORY = 2        # earlier messages translated and sent in translate mode (one exchange)
 
 INTERRUPTED = {"en": "(The answer was cut off because the chat assistant stopped responding.)",
                "hi": "(चैट सहायक के रुक जाने के कारण उत्तर अधूरा रह गया।)",
@@ -24,9 +39,11 @@ _warm = {"at": 0.0}
 _warm_lock = threading.Lock()
 
 
-def warm_up_in_background(every_seconds=600):
-    """Start loading the chat model so the farmer's first question is answered quickly.
-    Runs at most once per `every_seconds` (the model stays loaded for 15 minutes)."""
+def warm_up_in_background(every_seconds=600, language="en"):
+    """Start loading the chat model (and, for Marathi, the translator) so the farmer's first question
+    is answered quickly. Runs at most once per `every_seconds` (the model stays loaded for 15 minutes)."""
+    if language in TRANSLATE_LANGS and translate.available():
+        threading.Thread(target=translate.warm_up, name="ugao-translator-warmup", daemon=True).start()
     with _warm_lock:
         if time.time() - _warm["at"] < every_seconds:
             return
@@ -67,12 +84,62 @@ def _prepare(user_id, detection_id, message, language, context_id=None, guest_hi
         ctx = context_id if context_id is not None else detection_id
         record = db.get_detection(user_id, ctx) if ctx is not None else None
         history = db.list_chat_messages(user_id, detection_id, limit=MAX_HISTORY)
-    msgs = build_messages(message, language, record, history)
-    label = f"{record['plant']} - {record['condition']}" if record else None
-    topic = None if is_greeting(message) else build_topic_messages(message, record is not None, history, label)
     if user_id is not None:
         db.add_chat_message(user_id, detection_id, "user", message, language)
-    return record, msgs, topic
+    plan = {"record": record, "language": language, "mode": "direct", "msgs": None, "topic": None, "info": None}
+    parts = info_intent(message, language, record)
+    if parts:
+        plan.update(mode="info", info=info_answer(language, record, parts))
+        return plan
+    question, model_lang, model_history = message, language, history
+    if language in TRANSLATE_LANGS and translate.available():
+        try:
+            question = translate.translate(message, language, "en")
+            model_history = [{**m, "content": translate.translate(m["content"], language, "en")}
+                             for m in history[-TRANSLATED_HISTORY:] if m["role"] in ("user", "assistant")]
+            model_lang = "en"
+            plan["mode"] = "translate"
+        except TranslatorUnavailable:
+            question, model_lang, model_history = message, language, history
+    label = f"{record['plant']} - {record['condition']}" if record else None
+    plan["msgs"] = build_messages(question, model_lang, record, model_history)
+    plan["topic"] = None if is_greeting(message) else build_topic_messages(question, record is not None,
+                                                                          model_history, label)
+    return plan
+
+
+def _long_context(plan):
+    """A prompt answered directly in Hindi or Marathi needs the longer context window."""
+    return plan["mode"] == "direct" and plan["language"] != "en"
+
+
+def _to_language(lines, language):
+    """Translate finished English lines back to the farmer's language. A line that cannot be
+    translated is kept in English rather than lost."""
+    out = []
+    for line in lines:
+        try:
+            out.append(translate.translate_line(line, "en", language))
+        except TranslatorUnavailable:
+            out.append(line)
+    return "\n".join(out)
+
+
+def _answer_pieces(client, plan):
+    """The model's answer in pieces, in the farmer's language. In translate mode each English line is
+    translated as soon as it is complete, so the answer still appears progressively."""
+    if plan["mode"] != "translate":
+        yield from client.stream(plan["msgs"], long_context=_long_context(plan))
+        return
+    buffer, first = "", True
+    for piece in client.stream(plan["msgs"]):
+        buffer += piece
+        if "\n" in buffer:
+            done, buffer = buffer.rsplit("\n", 1)
+            yield ("" if first else "\n") + _to_language(done.split("\n"), plan["language"])
+            first = False
+    if buffer.strip():
+        yield ("" if first else "\n") + _to_language([buffer], plan["language"])
 
 
 def off_topic(client, topic_msgs):
@@ -89,14 +156,20 @@ def clear(user_id, detection_id=None):
 
 def ask(user_id, detection_id, message, language="en", context_id=None, guest_history=None, context_record=None):
     """Answer in one piece. Returns the assistant message (stored for logged-in users), whose 'source'
-    is 'llm', 'refused' (not a farming question) or 'fallback' (chat model unavailable)."""
-    record, msgs, topic = _prepare(user_id, detection_id, message, language, context_id, guest_history, context_record)
-    client, reason = get_client(), None
+    is 'llm', 'info' (from the checked disease information), 'refused' (not a farming question) or
+    'fallback' (chat model unavailable)."""
+    plan = _prepare(user_id, detection_id, message, language, context_id, guest_history, context_record)
+    record, client, reason = plan["record"], get_client(), None
     try:
-        if off_topic(client, topic):
+        if plan["mode"] == "info":
+            text, source = plan["info"], "info"
+        elif off_topic(client, plan["topic"]):
             text, source = REFUSALS[language], "refused"
+        elif plan["mode"] == "translate":
+            english = client.reply(plan["msgs"])
+            text, source = _to_language(english.split("\n"), language), "llm"
         else:
-            text, source = client.reply(msgs), "llm"
+            text, source = client.reply(plan["msgs"], long_context=_long_context(plan)), "llm"
     except ChatUnavailable as e:
         text, source = fallback_answer(language, record), "fallback"
         reason = str(e)
@@ -112,18 +185,24 @@ def ask_stream(user_id, detection_id, message, language="en", context_id=None, g
     """Validate now, then return a generator that yields the answer in pieces (stored at the end for
     logged-in users). If the model is unavailable before it writes anything, the generator yields the
     translated fallback text instead."""
-    record, msgs, topic = _prepare(user_id, detection_id, message, language, context_id, guest_history, context_record)
+    plan = _prepare(user_id, detection_id, message, language, context_id, guest_history, context_record)
+    record = plan["record"]
 
     def gen():
         pieces, source = [], "llm"
         client = get_client()
         try:
-            if off_topic(client, topic):
+            if plan["mode"] == "info":
+                source = "info"
+                pieces.append(plan["info"])
+                yield plan["info"]
+                return
+            if off_topic(client, plan["topic"]):
                 source = "refused"
                 pieces.append(REFUSALS[language])
                 yield REFUSALS[language]
                 return
-            for piece in client.stream(msgs):
+            for piece in _answer_pieces(client, plan):
                 pieces.append(piece)
                 yield piece
         except GeneratorExit:

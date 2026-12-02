@@ -26,6 +26,54 @@ DEFAULT_MODEL = "llama3.1:8b"
 MAX_HISTORY = 8          # earlier messages sent with each question
 MAX_QUESTION_CHARS = 1000
 
+# Generation settings. Without a repeat penalty and a length cap, the 8B model can loop in
+# languages it knows less well (Marathi). Devanagari text needs several tokens per word, so a
+# prompt answered directly in Hindi or Marathi gets the longer context, so that the rules and the
+# disease information at the start are not cut off.
+REPEAT_PENALTY = 1.15
+REPEAT_LAST_N = 256
+MAX_ANSWER_TOKENS = 700
+CONTEXT = 4096
+LONG_CONTEXT = 8192
+REPEAT_MIN_CHARS = 15    # sentences shorter than this (e.g. "- Yes.") may repeat legitimately
+REPEAT_LIMIT = 3         # the third copy of a sentence ends the answer
+
+_SENTENCE = re.compile(r"[^.!?।\n]+[.!?।\n]")
+
+
+def _norm(sentence):
+    return re.sub(r"[\W_]+", " ", sentence).strip().lower()
+
+
+def repetition_cut(text):
+    """Index where `text` should be cut because a sentence appears for the REPEAT_LIMIT-th time,
+    or None. Only complete sentences (ending in . ! ? । or a new line) are compared."""
+    seen = {}
+    for m in _SENTENCE.finditer(text):
+        key = _norm(m.group())
+        if len(key) < REPEAT_MIN_CHARS:
+            continue
+        seen[key] = seen.get(key, 0) + 1
+        if seen[key] >= REPEAT_LIMIT:
+            return m.start()
+    return None
+
+
+def _safe_end(text):
+    """How much of a streamed answer can be shown now. Words appear as they arrive, except an
+    unfinished sentence that may be turning into the third copy of an earlier one: that part waits
+    until it is complete, so the repeat can be removed before it is ever shown."""
+    counts, last_end = {}, 0
+    for m in _SENTENCE.finditer(text):
+        key = _norm(m.group())
+        counts[key] = counts.get(key, 0) + 1
+        last_end = m.end()
+    tail = _norm(text[last_end:])
+    if tail and any(n >= REPEAT_LIMIT - 1 and len(k) >= REPEAT_MIN_CHARS and k.startswith(tail)
+                    for k, n in counts.items()):
+        return last_end
+    return len(text)
+
 SYSTEM_RULES = """You are Ugao, the friendly farming assistant inside a crop-health app for farmers in India.
 Rules:
 - Farming questions are ALLOWED. They include: crops, fruits and vegetables and their diseases and pests, the leaf photo result, soil, seeds, sowing, fertiliser and manure, irrigation, weather for farming, harvest and storage, livestock, dairy, cattle, goats, poultry and fish farming (feed, health, milk yield), farm tools and machines, selling produce and crop prices, and government schemes, loans or insurance for farmers (for example PM-KISAN, crop insurance, soil health card).
@@ -184,13 +232,16 @@ class OllamaChat:
         m = self.model
         return any(n == m or (":" not in m and n.split(":")[0] == m) for n in names)
 
-    def _payload(self, messages, stream):
+    def _payload(self, messages, stream, long_context=False):
         return {"model": self.model, "messages": messages, "stream": stream, "keep_alive": "15m",
-                "options": {"temperature": 0.3, "num_ctx": 4096}}
+                "options": {"temperature": 0.3, "repeat_penalty": REPEAT_PENALTY, "repeat_last_n": REPEAT_LAST_N,
+                            "num_predict": MAX_ANSWER_TOKENS,
+                            "num_ctx": LONG_CONTEXT if long_context else CONTEXT}}
 
-    def reply(self, messages):
+    def reply(self, messages, long_context=False):
         try:
-            r = self._http.post(f"{self.url}/api/chat", json=self._payload(messages, False), timeout=self._timeout)
+            r = self._http.post(f"{self.url}/api/chat", json=self._payload(messages, False, long_context),
+                                timeout=self._timeout)
         except requests.RequestException:
             raise ChatUnavailable("The chat assistant (Ollama) is not responding.") from None
         if r.status_code == 404:
@@ -198,6 +249,9 @@ class OllamaChat:
         if r.status_code != 200:
             raise ChatUnavailable(f"The chat assistant returned an error (HTTP {r.status_code}).")
         text = (r.json().get("message") or {}).get("content", "").strip()
+        cut = repetition_cut(text)
+        if cut is not None:
+            text = text[:cut].rstrip()
         if not text:
             raise ChatUnavailable("The chat assistant returned an empty answer.")
         return text
@@ -219,29 +273,41 @@ class OllamaChat:
             return False
         return None
 
-    def stream(self, messages):
-        """Yield the answer in pieces as the model writes it."""
+    def stream(self, messages, long_context=False):
+        """Yield the answer in pieces as the model writes it. Stops early if the model starts
+        repeating itself (the same sentence a third time); the repeated part is not shown."""
         try:
-            r = self._http.post(f"{self.url}/api/chat", json=self._payload(messages, True),
+            r = self._http.post(f"{self.url}/api/chat", json=self._payload(messages, True, long_context),
                                 timeout=self._timeout, stream=True)
         except requests.RequestException:
             raise ChatUnavailable("The chat assistant (Ollama) is not responding.") from None
         if r.status_code != 200:
             raise ChatUnavailable(f"The chat model '{self.model}' is not available (HTTP {r.status_code}).")
-        got_text = False
+        got_text, text, shown = False, "", 0
         try:
             for line in r.iter_lines():
                 if not line:
                     continue
                 part = json.loads(line)
                 if part.get("error"):
+                    if len(text) > shown:              # show what was written before the failure
+                        got_text = True
+                        yield text[shown:]
                     raise ChatUnavailable(f"The chat assistant failed: {part['error']}")
-                piece = (part.get("message") or {}).get("content", "")
-                if piece:
+                text +=(part.get("message") or {}).get("content", "")
+                done = bool(part.get("done"))
+                cut = repetition_cut(text)
+                end = cut if cut is not None else (len(text) if done else _safe_end(text))
+                if end > shown:
                     got_text = True
-                    yield piece
-                if part.get("done"):
+                    yield text[shown:end]
+                    shown = end
+                if cut is not None or done:
                     break
+            else:
+                if len(text) > shown:              # stream ended without a "done" message
+                    got_text = True
+                    yield text[shown:]
         except requests.RequestException:
             raise ChatUnavailable("The connection to the chat assistant was lost.") from None
         finally:
@@ -268,6 +334,53 @@ FALLBACK_TEXT = {
            "treatment": "उपचार", "prevention": "प्रतिबंध",
            "advice": "कीटकनाशकाच्या मात्रेसाठी उत्पादनाच्या लेबलचे पालन करा आणि स्थानिक कृषी अधिकारी किंवा कृषी विज्ञान केंद्र (KVK) यांचा सल्ला घ्या."},
 }
+
+
+# ------------------------------------------------------------------ ready-made answers (verified text)
+# Questions about how to treat or prevent the disease on screen are answered from the checked,
+# pre-translated disease information (plant_info_i18n.py) instead of being generated, so the
+# facts are always correct in the farmer's language. Used for the languages in INFO_LANGS.
+INFO_LANGS = ("mr",)
+INFO_MAX_CHARS = 120     # longer questions usually ask something more specific: let the model answer
+INFO_KEYWORDS = {
+    "treatment": ("treat", "cure", "spray", "fungicide", "medicine", "what should i do", "what to do",
+                  "how to control", "control it", "remedy",
+                  "उपचार", "इलाज", "दवा", "दवाई", "छिड़काव", "क्या करें", "क्या करूँ", "नियंत्रण",
+                  "औषध", "फवारणी", "उपाय", "काय करावे", "काय करू", "काय करायचे"),
+    "prevention": ("prevent", "avoid", "stop it spreading", "protect",
+                   "रोकथाम", "बचाव", "रोकें", "प्रतिबंध", "टाळ", "पसरू नये", "होऊ नये", "काळजी", "संरक्षण"),
+    "description": ("what is this disease", "what is it", "symptom",
+                    "क्या है", "लक्षण", "काय आहे", "कोणता रोग", "कसला रोग", "लक्षणे", "म्हणजे काय"),
+}
+INFO_NOTE = {
+    "en": "From the app's checked disease information.",
+    "hi": "यह जानकारी ऐप की जाँची हुई रोग-जानकारी से है।",
+    "mr": "ही माहिती ॲपमधील तपासलेल्या रोग-माहितीतून आहे.",
+}
+
+
+def info_intent(question, lang, record):
+    """Which parts of the disease information the question asks for (a tuple, possibly empty).
+    Only for INFO_LANGS, a clear result on screen and a short question."""
+    if lang not in INFO_LANGS or not record or record.get("unclear") or len(question or "") > INFO_MAX_CHARS:
+        return ()
+    q = question.lower()
+    return tuple(part for part, words in INFO_KEYWORDS.items() if any(w in q for w in words))
+
+
+def info_answer(lang, record, parts):
+    """The requested parts of the pre-translated disease information, as Markdown."""
+    f = FALLBACK_TEXT.get(lang, FALLBACK_TEXT["en"])
+    t = disease_text(record["prediction"], lang)
+    out = [f"**{t['plant']}: {t['name']}**", ""]
+    if "description" in parts:
+        out += [t["description"], ""]
+    if "treatment" in parts:
+        out += [f"**{f['treatment']}**"] + [f"- {x}" for x in t["treatment"]] + [""]
+    if "prevention" in parts:
+        out += [f"**{f['prevention']}**"] + [f"- {x}" for x in t["prevention"]] + [""]
+    out += [f"_{f['advice']}_", "", f"_{INFO_NOTE.get(lang, INFO_NOTE['en'])}_"]
+    return "\n".join(out)
 
 
 def fallback_answer(lang="en", record=None):
