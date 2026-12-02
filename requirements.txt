@@ -1,0 +1,30 @@
+# Ugao - Python 3.13 (see README). Install PyTorch first, with GPU support if you have an NVIDIA card:
+#   python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+# (CPU only: python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu)
+# then:
+#   python -m pip install -r requirements.txt
+
+# Model, training and evaluation
+torch>=2.11
+torchvision>=0.26
+numpy>=2.0
+Pillow>=11.0
+opencv-python-headless>=4.10     # severity estimation
+scikit-learn>=1.5                 # metrics
+matplotlib>=3.9                   # report charts
+tqdm>=4.66
+
+# Leaf outline for severity (optional; without it the green-colour outline is used). MobileSAM, Apache-2.0:
+#   python -m pip install timm "https://github.com/ChaoningZhang/MobileSAM/archive/refs/heads/master.zip"
+#   weights (40 MB) -> outputs/sam/mobile_sam.pt:
+#   https://github.com/ChaoningZhang/MobileSAM/raw/master/weights/mobile_sam.pt
+timm>=1.0
+
+# Web app
+streamlit>=1.67
+
+# Weather and chat (HTTP calls to OpenWeatherMap and the local Ollama server); SQLite is built into Python
+requests>=2.31
+
+# Tests
+pytest>=8.0

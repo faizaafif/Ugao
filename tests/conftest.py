@@ -1,0 +1,32 @@
+"""Test setup: every test run uses its own temporary data folder, never data/ugao.db."""
+import os
+import sys
+import tempfile
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+# must be set before backend modules are imported
+os.environ["UGAO_DATA_DIR"] = tempfile.mkdtemp(prefix="ugao_test_")
+os.environ["OPENWEATHER_API_KEY"] = ""      # no real weather calls in tests
+
+
+@pytest.fixture(autouse=True)
+def fake_model_and_no_weather(monkeypatch):
+    """Every test uses the fake model and no weather unless it says otherwise."""
+    from backend import detection
+    from tests.fakes import FakePredictor
+    monkeypatch.setattr(detection, "_predictor", FakePredictor())
+    monkeypatch.setattr(detection, "get_weather_service", lambda: None)
+
+
+@pytest.fixture
+def weather(monkeypatch):
+    from backend import detection
+    from tests.fakes import FakeWeather
+    fw = FakeWeather()
+    monkeypatch.setattr(detection, "get_weather_service", lambda: fw)
+    return fw

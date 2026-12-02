@@ -1,0 +1,107 @@
+{
+  "source": "PlantDoc (github.com/pratikkayal/PlantDoc-Dataset), official train+test pooled and re-split",
+  "seed": 42,
+  "dropped": {
+    "duplicate": 11
+  },
+  "plantvillage_replay_images": 840,
+  "classes_in_test": 16,
+  "classes_not_in_plantdoc": [
+    "Apple___Black_rot",
+    "Corn_(maize)___healthy",
+    "Potato___healthy",
+    "Tomato___Target_Spot"
+  ],
+  "per_class": {
+    "Apple___Apple_scab": {
+      "test": 28,
+      "val": 14,
+      "train": 51
+    },
+    "Apple___Cedar_apple_rust": {
+      "test": 27,
+      "val": 13,
+      "train": 49
+    },
+    "Apple___healthy": {
+      "test": 27,
+      "val": 14,
+      "train": 50
+    },
+    "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot": {
+      "test": 20,
+      "val": 10,
+      "train": 37
+    },
+    "Corn_(maize)___Common_rust_": {
+      "test": 35,
+      "val": 17,
+      "train": 64
+    },
+    "Corn_(maize)___Northern_Leaf_Blight": {
+      "test": 57,
+      "val": 28,
+      "train": 105
+    },
+    "Potato___Early_blight": {
+      "test": 35,
+      "val": 17,
+      "train": 64
+    },
+    "Potato___Late_blight": {
+      "test": 30,
+      "val": 15,
+      "train": 56
+    },
+    "Tomato___Bacterial_spot": {
+      "test": 33,
+      "val": 16,
+      "train": 60
+    },
+    "Tomato___Early_blight": {
+      "test": 26,
+      "val": 13,
+      "train": 49
+    },
+    "Tomato___Late_blight": {
+      "test": 33,
+      "val": 17,
+      "train": 61
+    },
+    "Tomato___Leaf_Mold": {
+      "test": 27,
+      "val": 14,
+      "train": 50
+    },
+    "Tomato___Septoria_leaf_spot": {
+      "test": 45,
+      "val": 22,
+      "train": 83
+    },
+    "Tomato___Spider_mites Two-spotted_spider_mite": {
+      "train": 2,
+      "val": 0,
+      "test": 0
+    },
+    "Tomato___Tomato_Yellow_Leaf_Curl_Virus": {
+      "test": 22,
+      "val": 11,
+      "train": 42
+    },
+    "Tomato___Tomato_mosaic_virus": {
+      "test": 16,
+      "val": 8,
+      "train": 30
+    },
+    "Tomato___healthy": {
+      "test": 19,
+      "val": 9,
+      "train": 35
+    }
+  },
+  "totals": {
+    "train": 1728,
+    "val": 238,
+    "test": 480
+  }
+}

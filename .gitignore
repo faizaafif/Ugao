@@ -1,0 +1,226 @@
+# Dataset and large files
+dataset/
+*.pth
+*.pth.*
+*.h5
+*.hdf5
+*.pkl
+*.pkl.*
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# PyInstaller
+*.manifest
+*.spec
+
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+.hypothesis/
+.pytest_cache/
+
+# Virtual Environment
+venv/
+env/
+ENV/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*.swn
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Project specific
+plant_disease_model.pth
+venv/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+*.ipynb
+
+# Logs and databases
+*.log
+*.sql
+*.sqlite
+
+# Virtual environment
+venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Local development
+.env
+*.pth
+*.pth.*
+
+# Training scripts and logs
+resnet9_train.py
+test_model.py
+
+# Test images
+test_image.JPG
+
+# Django stuff:
+*.log
+
+# Sphinx documentation
+docs/_build/
+
+# PyBuilder
+target/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# pyenv
+.python-version
+
+# celery beat schedule file
+celerybeat-schedule
+
+# SageMath parsed files
+*.sage.py
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Spyder project settings
+.spyderproject
+.spyproject
+
+# Rope project settings
+.ropeproject
+
+# mkdocs documentation
+/site
+
+# mypy
+.mypy_cache/
+
+# VS Code
+.vscode/
+
+# PyCharm
+.idea/
+
+# Mac OS
+.DS_Store
+
+# Dataset - too large for git
+plantvillage_dataset/
+
+# Training files - not needed for inference
+train.py
+train_torch.py
+train_mac.py
+training_history.png
+
+# Model files
+# Note: We're including plant_disease_model.pth specifically
+!plant_disease_model.pth
+
+# Other model files (exclude all other .pth files)
+*.pth
+*.pth.*
+*.bin
+*.h5
+*.hdf5
+*.pt
+*.pkl
+*.joblib
+*.model
+*.onnx
+*.tflite
+*.pb
+*.tfl
+*.lite
+*.tflite.*
+*.tflite_metadata.json
+
+# Datasets and training outputs
+plant_disease_dataset/
+plantvillage dataset/
+plantvillage_split/
+outputs/
+
+# Ugao: local secrets, Python 3.13 environment, downloaded datasets, local database
+.streamlit/secrets.toml
+.venv313/
+data/external/
+data/ugao.db
+
+# Large or private local data (Ugao)
+new_dataset/
+original_dataset/
+data/field/images/
+data/media/
+data/ugao.db-*
+
+# Project documents (kept local only)
+docs/
+ugao_master_prompt.md
+
+
