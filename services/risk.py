@@ -5,7 +5,10 @@
 P  disease probability = 1 - probability of the selected crop's healthy class
    (not the top-class confidence, so a confident "Healthy" result does not raise the risk).
 S  severity factor = affected leaf area (%) / 50, at most 1. 0 when the classifier predicts a
-   healthy leaf (the colour-based area on a healthy leaf is only measurement noise).
+   healthy leaf (the colour-based area on a healthy leaf is only measurement noise). When it
+   predicts a disease, the area counts as at least MIN_DISEASED_PERCENT (2 %, the smallest "Mild"
+   area in ml/severity.py), so S is never 0 for a diseased leaf: the colour rules can miss symptoms
+   that are not brown or yellow (mosaic, mildew, leaf curl) or find no leaf at all.
 W  weather factor (0-1) = mean of a humidity, a rainfall and a temperature factor:
      humidity     0 at <= 50 % relative humidity, rising linearly to 1 at >= 90 %
                   (90 % is the BLITECAST high-humidity threshold, Krause et al. 1975)
@@ -29,6 +32,7 @@ W_P, W_S, W_W = 0.45, 0.25, 0.30
 HUMIDITY_LOW, HUMIDITY_HIGH = 50.0, 90.0
 RAIN_FULL_MM = 2.5
 TEMP_FALLOFF = 8.0
+MIN_DISEASED_PERCENT = 2.0   # floor for the affected area of a leaf predicted diseased
 LEVELS = ((30, "Low"), (70, "Medium"), (100, "High"))
 
 
@@ -88,7 +92,7 @@ def level_for(score):
 def risk_score(p_disease, severity_percent, class_name, is_healthy, weather=None):
     """Combine disease probability, severity and weather into a 0-100 score and a level."""
     p = clamp(p_disease)
-    s = 0.0 if is_healthy else clamp(severity_percent / 50.0)
+    s = 0.0 if is_healthy else clamp(max(severity_percent, MIN_DISEASED_PERCENT) / 50.0)
     out = {"P": p, "S": s, "W": None, "weather_included": weather is not None, "weather_details": None}
     if weather is not None:
         w, details = weather_factor(weather, class_name)

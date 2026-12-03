@@ -89,6 +89,14 @@ def test_severity_factor_is_capped_at_one():
     assert risk_score(1.0, 80.0, "Tomato___Late_blight", False, COOL_WET)["score"] == pytest.approx(100.0)
 
 
+@pytest.mark.parametrize("percent, expected_s", [(0.0, 0.04), (0.5, 0.04), (2.0, 0.04), (5.0, 0.1)])
+def test_diseased_leaf_has_minimum_severity(percent, expected_s):
+    # colour rules found little or no affected area, but the classifier found a disease
+    r = risk_score(0.98, percent, "Tomato___Tomato_mosaic_virus", False, HOT_DRY)
+    assert r["S"] == pytest.approx(expected_s)
+    assert r["contributions"]["severity"] == pytest.approx(25 * expected_s)
+
+
 def test_without_weather_uses_p_and_s_only():
     r = risk_score(0.97, 30.0, "Potato___Late_blight", False, weather=None)
     assert r["weather_included"] is False and r["W"] is None

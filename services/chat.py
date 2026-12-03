@@ -109,7 +109,7 @@ APP_FACTS = """- Ugao checks a photo of one leaf of 4 crops: apple, corn (maize)
 - The result is marked "unclear" (please retake the photo) when the photo is too small, too dark, too bright or blurred, when the confidence is below 60%, or when the top two diseases are within 15% of each other.
 - Heatmap: shows the part of the leaf the model looked at. It is not the exact diseased area.
 - Affected area (severity): the % of the leaf covered by spots, measured from the leaf's colours. Mild is under 10%, Moderate 10-25%, Severe 25% or more. A leaf the model finds healthy is labelled Healthy.
-- Risk score (0-100): 45% from how likely a disease is, 25% from the affected area and 30% from the current weather at the farm (humidity, rain in the last hour and temperature compared with the weather the disease likes). Low is 0-30, Medium 31-70, High 71-100. Without weather it uses only the first two parts. It is a guide, not a forecast.
+- Risk score (0-100): 45% from how likely a disease is, 25% from the affected area (counted as at least 2% when a disease is found) and 30% from the current weather at the farm (humidity, rain in the last hour and temperature compared with the weather the disease likes). Low is 0-30, Medium 31-70, High 71-100. Without weather it uses only the first two parts. It is a guide, not a forecast.
 - Pages: Home; Detect (upload a photo); Result; History (past results, filters, delete); Farms (add farms and the crops planted; the farm's location is used for the weather); Learn (information on each disease); About; Login and Account. Guests can detect and chat, but nothing is saved.
 - Languages: English, Hindi and Marathi. The app does not sell products and has no phone helpline."""
 
