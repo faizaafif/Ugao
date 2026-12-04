@@ -32,4 +32,4 @@ python -m venv .venv313
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE). The project started from Saketh Jangala's open-source plant-disease-detection app.
+MIT. See [LICENSE](LICENSE).
