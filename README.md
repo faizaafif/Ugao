@@ -33,3 +33,8 @@ python -m venv .venv313
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
+## Team Contributions
+
+### [Pratibha](https://github.com/Pratibhamanyam)
+- Contributed to the development of the Ugao project.
